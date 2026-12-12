@@ -1022,7 +1022,7 @@ def run_app():
     incluir_ferragens = st.checkbox("Incluir Página 2 (Ferragens e Componentes Especificados)", value=True)
 
     downloads_preview = get_downloads_folder()
-    st.caption(f"📁 Pasta de destino automática: `{downloads_preview}`")
+    st.caption(f"📁 Pasta de destino automática (modo desktop): `{downloads_preview}`")
 
     save_json_str = montar_save_orcamento(
         cliente=cliente,
@@ -1038,27 +1038,24 @@ def run_app():
         validade=validade,
         condicoes_geradas=condicoes_geradas,
     )
+    save_json_bytes = save_json_str.encode("utf-8")
     nome_save = f"Save_Orcamento_{sanitize_filename(codigo)}_{sanitize_filename(cliente or 'sem_nome')}.json"
 
     col_btn1, col_btn2 = st.columns([2, 1])
     with col_btn1:
         gerar_pdf_clicado = st.button(
-            "Gerar e salvar PDF (+ Save .json) na pasta Downloads",
+            "Gerar PDF + Save .json",
             type="primary",
             use_container_width=True,
         )
     with col_btn2:
-        salvar_json_clicado = st.button(
-            "💾 Salvar apenas o .json",
+        st.download_button(
+            "💾 Baixar apenas o .json",
+            data=save_json_bytes,
+            file_name=nome_save,
+            mime="application/json",
             use_container_width=True,
         )
-
-    if salvar_json_clicado:
-        try:
-            caminho_save = save_pdf_to_downloads(save_json_str.encode("utf-8"), nome_save)
-            st.success(f"✅ Save salvo em: `{caminho_save}`")
-        except Exception as e:
-            st.error(f"Erro ao salvar o arquivo .json: {e}")
 
     if gerar_pdf_clicado:
         if not cliente.strip():
@@ -1087,21 +1084,42 @@ def run_app():
             )
             nome_arquivo = f"Proposta_de_Orcamento_{sanitize_filename(codigo)}_{sanitize_filename(cliente)}.pdf"
             pdf_bytes = pdf.getvalue()
+
+            # Guarda na sessão para os dois botões continuarem visíveis após o primeiro clique
+            st.session_state["ultimo_pdf_bytes"] = pdf_bytes
+            st.session_state["ultimo_pdf_nome"] = nome_arquivo
+            st.session_state["ultimo_json_bytes"] = save_json_bytes
+            st.session_state["ultimo_json_nome"] = nome_save
+
+            # Mantém o salvamento automático quando rodar localmente no desktop
             try:
                 caminho_salvo = save_pdf_to_downloads(pdf_bytes, nome_arquivo)
-                caminho_save = save_pdf_to_downloads(save_json_str.encode("utf-8"), nome_save)
+                caminho_save = save_pdf_to_downloads(save_json_bytes, nome_save)
                 st.success(
                     f"✅ PDF salvo em: `{caminho_salvo}`\n\n"
                     f"💾 Save salvo automaticamente em: `{caminho_save}`"
                 )
             except Exception as e:
-                st.warning(f"Não foi possível salvar automaticamente na pasta Downloads ({e}). Use o botão abaixo para baixar.")
+                st.info("Arquivos prontos! Use os botões abaixo para baixar pelo navegador.")
 
+    # Botões de download pelo navegador (PDF e .json)
+    if "ultimo_pdf_bytes" in st.session_state and "ultimo_json_bytes" in st.session_state:
+        st.markdown("#### ⬇️ Baixar arquivos pelo navegador")
+        col_dl1, col_dl2 = st.columns(2)
+        with col_dl1:
             st.download_button(
-                "⬇️ Baixar cópia do PDF pelo navegador (opcional)",
-                data=pdf_bytes,
-                file_name=nome_arquivo,
+                "📄 Baixar PDF",
+                data=st.session_state["ultimo_pdf_bytes"],
+                file_name=st.session_state["ultimo_pdf_nome"],
                 mime="application/pdf",
+                use_container_width=True,
+            )
+        with col_dl2:
+            st.download_button(
+                "💾 Baixar Save (.json)",
+                data=st.session_state["ultimo_json_bytes"],
+                file_name=st.session_state["ultimo_json_nome"],
+                mime="application/json",
                 use_container_width=True,
             )
 
