@@ -87,7 +87,75 @@ from reportlab.platypus import (
     Paragraph,
     Spacer,
 )
+import streamlit.components.v1 as components
 
+
+def botao_baixar_sem_sair(label: str, data_bytes: bytes, file_name: str, mime: str, cor: str = "#9b7438"):
+    b64 = base64.b64encode(data_bytes).decode("ascii")
+    label_js = json.dumps(label)
+    file_name_js = json.dumps(file_name)
+    mime_js = json.dumps(mime)
+
+    html_code = f"""
+    <div style="margin: 0; padding: 0;">
+      <button id="btn_dl" style="
+        width: 100%;
+        padding: 10px 16px;
+        background-color: {cor};
+        color: white;
+        border: none;
+        border-radius: 8px;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      "></button>
+    </div>
+    <script>
+      const btn = document.getElementById("btn_dl");
+      btn.textContent = {label_js};
+
+      function b64ToBlob(b64Data, contentType) {{
+        const byteChars = atob(b64Data);
+        const byteNumbers = new Array(byteChars.length);
+        for (let i = 0; i < byteChars.length; i++) {{
+          byteNumbers[i] = byteChars.charCodeAt(i);
+        }}
+        return new Blob([new Uint8Array(byteNumbers)], {{ type: contentType }});
+      }}
+
+      btn.addEventListener("click", async () => {{
+        const blob = b64ToBlob("{b64}", {mime_js});
+        const file = new File([blob], {file_name_js}, {{ type: {mime_js} }});
+
+        // No iPhone/iPad: abre o menu nativo (Salvar em Arquivos / Compartilhar) sem sair do app
+        if (navigator.canShare && navigator.canShare({{ files: [file] }})) {{
+          try {{
+            await navigator.share({{
+              files: [file],
+              title: {file_name_js}
+            }});
+            return;
+          }} catch (err) {{
+            if (err && err.name === "AbortError") return;
+          }}
+        }}
+
+        // Fallback (Computador ou navegador sem suporte a Share de arquivos)
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = {file_name_js};
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      }});
+    </script>
+    """
+    components.html(html_code, height=52)
 # =============================================================================
 # IDENTIDADE VISUAL (EXTRAÍDA DO MODELO OFICIAL)
 # =============================================================================
@@ -1104,25 +1172,24 @@ def run_app():
 
     # Botões de download pelo navegador (PDF e .json)
     if "ultimo_pdf_bytes" in st.session_state and "ultimo_json_bytes" in st.session_state:
-        st.markdown("#### ⬇️ Baixar arquivos pelo navegador")
+        st.markdown("#### ⬇️ Salvar / Compartilhar arquivos")
         col_dl1, col_dl2 = st.columns(2)
         with col_dl1:
-            st.download_button(
-                "📄 Baixar PDF",
-                data=st.session_state["ultimo_pdf_bytes"],
+            botao_baixar_sem_sair(
+                "📄 Salvar / Enviar PDF",
+                data_bytes=st.session_state["ultimo_pdf_bytes"],
                 file_name=st.session_state["ultimo_pdf_nome"],
                 mime="application/pdf",
-                use_container_width=True,
+                cor="#9b7438",
             )
         with col_dl2:
-            st.download_button(
-                "💾 Baixar Save (.json)",
-                data=st.session_state["ultimo_json_bytes"],
+            botao_baixar_sem_sair(
+                "💾 Salvar / Enviar Save (.json)",
+                data_bytes=st.session_state["ultimo_json_bytes"],
                 file_name=st.session_state["ultimo_json_nome"],
                 mime="application/json",
-                use_container_width=True,
+                cor="#211d18",
             )
-
 
 if __name__ == "__main__":
     run_app()
